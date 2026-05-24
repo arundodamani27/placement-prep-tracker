@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from datetime import date
 import requests
 
 router = APIRouter()
@@ -9,7 +10,11 @@ router = APIRouter()
 def get_github_profile(username: str):
     url = f"https://api.github.com/users/{username}"
 
-    response = requests.get(url)
+    headers = {
+        "User-Agent": "PlacementPrepTracker"
+    }
+
+    response = requests.get(url, headers=headers)
 
     if response.status_code != 200:
         raise HTTPException(status_code=404, detail="GitHub user not found")
@@ -40,20 +45,62 @@ def get_github_stats(username: str):
         raise HTTPException(status_code=404, detail="GitHub stats not found")
 
     data = response.json()
+    contributions = data.get("contributions", [])
+
+    total_contributions = sum(day.get("count", 0) for day in contributions)
+
+    # Current streak
+    sorted_days = sorted(
+        contributions,
+        key=lambda x: x["date"],
+        reverse=True
+    )
+
+    current_streak = 0
+    started = False
+
+    for day in sorted_days:
+        if day["count"] > 0:
+            current_streak += 1
+            started = True
+        else:
+            if started:
+                break
+
+    # Longest streak
+    longest_streak = 0
+    streak = 0
+
+    sorted_days = sorted(
+        contributions,
+        key=lambda x: x["date"]
+    )
+
+    for day in sorted_days:
+        if day["count"] > 0:
+            streak += 1
+            longest_streak = max(longest_streak, streak)
+        else:
+            streak = 0
 
     return {
-        "total_contributions": data.get("total", {}).get("total", 0),
-        "current_streak": data.get("total", {}).get("currentStreak", 0),
-        "longest_streak": data.get("total", {}).get("longestStreak", 0)
+        "total_contributions": total_contributions,
+        "current_streak": current_streak,
+        "longest_streak": longest_streak,
+        "contributions": contributions
     }
 
 
-# GitHub Repositories (optional, useful later)
+# GitHub Repositories
 @router.get("/github/{username}/repos")
 def get_github_repos(username: str):
     url = f"https://api.github.com/users/{username}/repos"
 
-    response = requests.get(url)
+    headers = {
+        "User-Agent": "PlacementPrepTracker"
+    }
+
+    response = requests.get(url, headers=headers)
 
     if response.status_code != 200:
         raise HTTPException(status_code=404, detail="Repositories not found")
